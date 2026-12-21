@@ -1,0 +1,94 @@
+{
+  "ads": [
+    "mimg.0c1q0l.cn",
+    "www.googletagmanager.com"
+  ],
+  "doh": [
+    {
+      "ips": [
+        "8.8.4.4",
+        "8.8.8.8"
+      ],
+      "name": "Google",
+      "url": "https://dns.google/dns-query"
+    },
+    {
+      "ips": [
+        "1.1.1.1",
+        "1.0.0.1"
+      ],
+      "name": "Cloudflare",
+      "url": "https://cloudflare-dns.com/dns-query"
+    }
+  ],
+  "rules": [
+    {
+      "hosts": [
+        "api.52wyb.com"
+      ],
+      "name": "sniffer",
+      "regex": [
+        "m3u8?pt=m3u8"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "api": "https://raw.githubusercontent.com/ne7359/CatVodSpider-my/main/js/pornhub.js",
+      "filterable": 0,
+      "key": "pornhub",
+      "name": "成人|PornHub",
+      "playerType": 2,
+      "quickSearch": 1,
+      "searchable": 1,
+      "style": {
+        "ratio": 1.618,
+        "type": "rect"
+      },
+      "type": 3
+    },
+    {
+      "api": "https://raw.githubusercontent.com/ne7359/CatVodSpider-my/main/js/av18.js",
+      "filterable": 0,
+      "key": "av18",
+      "name": "成人|18av",
+      "playerType": 2,
+      "quickSearch": 1,
+      "searchable": 1,
+      "style": {
+        "ratio": 1.618,
+        "type": "rect"
+      },
+      "type": 3
+    },
+    {
+      "api": "https://raw.githubusercontent.com/ne7359/CatVodSpider-my/main/js/madou.js",
+      "filterable": 0,
+      "key": "madou",
+      "name": "成人|麻豆社",
+      "playerType": 2,
+      "quickSearch": 1,
+      "searchable": 1,
+      "style": {
+        "ratio": 1.618,
+        "type": "rect"
+      },
+      "type": 3
+    },
+    {
+      "api": "https://raw.githubusercontent.com/ne7359/CatVodSpider-my/main/js/heiliao.js",
+      "filterable": 0,
+      "key": "heiliao",
+      "name": "成人|黑料不打烊",
+      "playerType": 2,
+      "quickSearch": 1,
+      "searchable": 1,
+      "style": {
+        "ratio": 1.618,
+        "type": "rect"
+      },
+      "type": 3
+    }
+  ],
+  "warningText": "仅作学习交流测试使用，配置或下载后请于24小时之内删除"
+}
