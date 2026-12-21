@@ -424,7 +424,7 @@ public class YunDrive {
         }
 
         static Res postJson(String url, String json, Map<String, String> header) {
-            okhttp3.RequestBody body = okhttp3.RequestBody.create(json == null ? "" : json, okhttp3.MediaType.get("application/json; charset=utf-8"));
+            okhttp3.RequestBody body = okhttp3.RequestBody.create((json == null ? "" : json).getBytes(java.nio.charset.StandardCharsets.UTF_8), okhttp3.MediaType.get("application/json; charset=utf-8"), 0, (json == null ? "" : json).getBytes(java.nio.charset.StandardCharsets.UTF_8).length);
             return execute(new okhttp3.Request.Builder().url(url).headers(headers(header)).post(body).build());
         }
     }

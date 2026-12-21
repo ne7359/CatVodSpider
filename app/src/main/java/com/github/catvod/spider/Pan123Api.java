@@ -528,7 +528,7 @@ public class Pan123Api {
         }
 
         static Res postJson(String url, String json, Map<String, String> header) {
-            RequestBody body = RequestBody.create(json == null ? "" : json, MediaType.get("application/json; charset=utf-8"));
+            RequestBody body = RequestBody.create((json == null ? "" : json).getBytes(java.nio.charset.StandardCharsets.UTF_8), MediaType.get("application/json; charset=utf-8"), 0, (json == null ? "" : json).getBytes(java.nio.charset.StandardCharsets.UTF_8).length);
             return execute(new Request.Builder().url(url).headers(headers(header)).post(body).build());
         }
     }

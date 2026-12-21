@@ -720,7 +720,7 @@ public class QuarkApi {
     static HttpResult httpPostJson(String url, String json, Map<String, String> header) {
         okhttp3.RequestBody body = (json == null || json.isEmpty())
                 ? new okhttp3.FormBody.Builder().build()
-                : okhttp3.RequestBody.create(json, okhttp3.MediaType.get("application/json; charset=utf-8"));
+                : okhttp3.RequestBody.create(json.getBytes(java.nio.charset.StandardCharsets.UTF_8), okhttp3.MediaType.get("application/json; charset=utf-8"), 0, json.getBytes(java.nio.charset.StandardCharsets.UTF_8).length);
         return execute(requestBuilder(url, header).post(body).build());
     }
 
