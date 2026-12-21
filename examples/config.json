@@ -227,6 +227,74 @@
       "searchable": 0,
       "changeable": 0,
       "timeout": 60
+    },
+    {
+      "key": "pornhub",
+      "name": "成人|PornHub",
+      "type": 3,
+      "api": "csp_PornHub",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 0,
+      "playerType": 2,
+      "style": {
+        "type": "rect",
+        "ratio": 1.618
+      },
+      "ext": {
+        "host": "https://cn.pornhub.com"
+      }
+    },
+    {
+      "key": "av18",
+      "name": "成人|18av",
+      "type": 3,
+      "api": "csp_Av18",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 0,
+      "playerType": 2,
+      "style": {
+        "type": "rect",
+        "ratio": 1.618
+      },
+      "ext": {
+        "host": "https://18av.mm-cg.com"
+      }
+    },
+    {
+      "key": "madou",
+      "name": "成人|麻豆社",
+      "type": 3,
+      "api": "csp_MaDou",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 0,
+      "playerType": 2,
+      "style": {
+        "type": "rect",
+        "ratio": 1.618
+      },
+      "ext": {
+        "host": "https://madou.club"
+      }
+    },
+    {
+      "key": "heiliao",
+      "name": "成人|黑料不打烊",
+      "type": 3,
+      "api": "csp_HeiLiao",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 0,
+      "playerType": 2,
+      "style": {
+        "type": "rect",
+        "ratio": 1.618
+      },
+      "ext": {
+        "host": "https://laowd.bywictrj.cc"
+      }
     }
   ],
   "spider": "../jar/custom_spider.jar",
