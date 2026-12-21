@@ -24,9 +24,9 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class BiXin extends Cloud {
-    private static final String siteUrl = "https://www.bixbiy.com/";
+    private String siteUrl = "https://www.bixbiy.com/"; // 可用 ext.host 覆盖新域名
 
-    private final String hostUrl = siteUrl;
+    private String hostUrl = siteUrl;
 
 
     private Map<String, String> getHeader() {
@@ -44,6 +44,15 @@ public class BiXin extends Cloud {
 
     @Override
     public void init(Context context, String extend) throws Exception {
+        try {
+            com.google.gson.JsonObject ext = com.github.catvod.utils.Json.safeObject(com.github.catvod.utils.Json.parse(extend == null ? "" : extend));
+            if (ext != null && ext.has("host")) {
+                siteUrl = ext.get("host").getAsString();
+                if (!siteUrl.endsWith("/")) siteUrl += "/";
+                hostUrl = siteUrl;
+            }
+        } catch (Exception ignored) {
+        }
         // 网盘初始化失败不影响本类初始化
         initCloud(context, extend);
     }

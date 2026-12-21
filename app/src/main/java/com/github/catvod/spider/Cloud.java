@@ -46,14 +46,14 @@ public class Cloud extends Spider {
     private BaiDuPan baiDuPan = null;
     private Pan123 pan123 = null;
     private static final Map<String, Pair<List<String>, List<String>>> resultMap = new HashMap<>();
-    private boolean isQuarkInit = false;
+    private boolean isQuarkInit = true; // 新版默认自动初始化, 不再依赖标记文件
     private boolean isAliInit = false;
-    private boolean isUCInit = false;
-    private boolean isUCTokenInit = false;
-    private boolean isTianYiInit = false;
-    private boolean isYiDongYunInit = false;
-    private boolean isBaiDuPanInit = false;
-    private boolean isPan123Init = false;
+    private boolean isUCInit = true; // 新版默认自动初始化, 不再依赖标记文件
+    private boolean isUCTokenInit = true; // 新版默认自动初始化, 不再依赖标记文件
+    private boolean isTianYiInit = true; // 新版默认自动初始化, 不再依赖标记文件
+    private boolean isYiDongYunInit = true; // 新版默认自动初始化, 不再依赖标记文件
+    private boolean isBaiDuPanInit = true; // 新版默认自动初始化, 不再依赖标记文件
+    private boolean isPan123Init = true; // 新版默认自动初始化, 不再依赖标记文件
 
     /** 老版 ImmutablePair 的类内替代。 */
     private static class Pair<L, R> {
@@ -270,6 +270,9 @@ public class Cloud extends Spider {
 
     @Override
     public String playerContent(String flag, String id, List<String> vipFlags) throws Exception {
+        if (flag != null && flag.contains("网盘链接")) {
+            return com.github.catvod.utils.Response.create().url(id).parse().string();
+        }
         SpiderDebug.log("cloud playerContent flag：" + flag + " id：" + id);
 
         if (flag.contains("quark") && quark != null) {
@@ -303,7 +306,7 @@ public class Cloud extends Spider {
         if (pairs != null && pairs.left != null && !pairs.left.isEmpty()) {
             return String.join("$$$", pairs.right);
         }
-        return "";
+        return shareLinks.isEmpty() ? "" : "网盘链接";
     }
 
     protected String detailContentVodPlayUrl(List<String> shareLinks) throws ExecutionException, InterruptedException {
@@ -317,7 +320,10 @@ public class Cloud extends Spider {
         if (pairs != null && pairs.left != null && !pairs.left.isEmpty()) {
             return String.join("$$$", pairs.left);
         }
-        return "";
+        // 网盘解析失败兜底: 把分享链接本身作为选集返回, 避免详情为空
+        List<String> fallback = new ArrayList<>();
+        for (int i = 0; i < shareLinks.size(); i++) fallback.add("链接" + (i + 1) + "$" + shareLinks.get(i));
+        return String.join("#", fallback);
     }
 
     //同時获取from 和url ，放入缓存，只要一个函数执行就行，避免重复执行
