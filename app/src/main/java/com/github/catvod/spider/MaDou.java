@@ -3,10 +3,9 @@ package com.github.catvod.spider;
 import android.content.Context;
 
 import com.github.catvod.bean.Class;
-import com.github.catvod.bean.Result;
 import com.github.catvod.bean.Vod;
 import com.github.catvod.crawler.Spider;
-import com.github.catvod.net.OkHttp;
+import com.github.catvod.utils.Response;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
@@ -15,17 +14,21 @@ import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 
 import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
- * 麻豆社（老版），api: csp_MaDou。由 drpy 麻豆社[密] 移植。
- * 老版 API（CatVodSpider-my）。ext 可选：{"host":"新域名","cookie":"..."} 或 host 字符串。
+ * 麻豆社爬虫（安卓 TV / CatVodSpider），配置对应 "api": "csp_MaDou"。
+ * 由 drpy 规则 麻豆社[密] 解密后移植：单分类、列表 article.excerpt、详情嗅探播放。
+ * ext 可选：{"host": "新域名", "cookie": "..."} 或直接传 host 字符串。
+ * 这类站点域名经常轮换，失效时改 ext.host 即可，不用重新打包。
  */
 public class MaDou extends Spider {
 
-    protected static final String UA =
+    private static final String UA =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
                     + "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
 
@@ -33,7 +36,7 @@ public class MaDou extends Spider {
     protected String cookie = "";
 
     @Override
-    public void init(Context context, String extend) throws Exception {
+    public void init(Context context, String extend) {
         if (extend == null || extend.trim().isEmpty()) return;
         String ext = extend.trim();
         if (ext.startsWith("{")) {
@@ -51,9 +54,8 @@ public class MaDou extends Spider {
 
     @Override
     public String homeContent(boolean filter) throws Exception {
-        List<Class> classes = new ArrayList<>();
-        classes.add(new Class("1", "全部"));
-        return Result.string(classes, new ArrayList<>());
+        return Response.create().classes(List.of(
+                Class.create().id("1").name("全部"))).string();
     }
 
     @Override
@@ -62,27 +64,31 @@ public class MaDou extends Spider {
     }
 
     @Override
-    public String categoryContent(String tid, String pg, boolean filter, HashMap<String, String> extend) throws Exception {
+    public String categoryContent(String tid, String pg, boolean filter,
+                                  HashMap<String, String> extend) throws Exception {
         return page(host + "/page/" + pg, pg);
     }
 
     @Override
     public String searchContent(String key, boolean quick, String pg) throws Exception {
-        return page(host + "/page/" + pg + "?s=" + URLEncoder.encode(key, "UTF-8"), pg);
+        String url = host + "/page/" + pg + "?s="
+                + URLEncoder.encode(key, StandardCharsets.UTF_8.name());
+        return page(url, pg);
     }
 
-    private String page(String url, String pg) {
+    private String page(String url, String pg) throws Exception {
         Document doc = Jsoup.parse(fetch(url), host);
-        List<Vod> list = new ArrayList<>();
+        List<Vod> vods = new ArrayList<>();
         for (Element item : doc.select("article.excerpt, article")) {
             String href = attr(item, "h2 a, a", "href");
             String title = text(item, "h2 a, h2");
             if (href.isEmpty() || title.isEmpty()) continue;
             String pic = attr(item, "img", "data-src");
             if (pic.isEmpty()) pic = attr(item, "img", "src");
-            list.add(new Vod(abs(href), clean(title), abs(pic)));
+            vods.add(Vod.create().id(abs(href)).name(clean(title)).pic(abs(pic)));
         }
-        return Result.string(Integer.parseInt(pg), 999, 20, 999 * 20, list);
+        return Response.create().vods(vods)
+                .page(Integer.parseInt(pg), 999, 20, 999 * 20).string();
     }
 
     @Override
@@ -95,20 +101,26 @@ public class MaDou extends Spider {
         return sniffPlay(id);
     }
 
-    protected HashMap<String, String> headers() {
-        HashMap<String, String> headers = new HashMap<>();
-        headers.put("User-Agent", UA);
-        headers.put("Referer", host + "/");
-        headers.put("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8");
-        if (!cookie.isEmpty()) headers.put("Cookie", cookie);
-        return headers;
-    }
+    protected String fetch(String url) throws Exception { return fetch(url, null); }
 
-    protected String fetch(String url) {
-        String html = OkHttp.string(url, headers());
-        if (html == null || html.isEmpty())
-            throw new IllegalStateException("请求失败：" + url + "（域名可能已轮换，请在 ext.host 换新域名）");
-        return html;
+    protected String fetch(String url, JsonObject extra) throws Exception {
+        JsonObject headers = new JsonObject();
+        headers.addProperty("User-Agent", UA);
+        headers.addProperty("Referer", host + "/");
+        headers.addProperty("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8");
+        if (!cookie.isEmpty()) headers.addProperty("Cookie", cookie);
+        JsonObject options = new JsonObject();
+        options.add("headers", headers);
+        options.addProperty("timeout", 20000);
+        if (extra != null) for (Map.Entry<String, com.google.gson.JsonElement> e : extra.entrySet()) options.add(e.getKey(), e.getValue());
+        String result = net.req(url, options.toString());
+        JsonObject resp = JsonParser.parseString(result).getAsJsonObject();
+        if (resp.has("error") && !resp.get("error").isJsonNull())
+            throw new IllegalStateException(resp.get("error").getAsString());
+        int code = resp.has("code") ? resp.get("code").getAsInt() : 0;
+        String content = resp.has("content") ? resp.get("content").getAsString() : "";
+        if (code < 200 || code >= 400) throw new IllegalStateException("HTTP " + code + "：" + url + "（域名可能已轮换，请在 ext.host 换新域名）");
+        return content;
     }
 
     protected String abs(String url) {
@@ -137,7 +149,7 @@ public class MaDou extends Spider {
         return el == null ? "" : el.attr("content").trim();
     }
 
-    protected String sniffDetail(String id, String name) {
+    protected String sniffDetail(String id, String name) throws Exception {
         String url = abs(id);
         String title = name, pic = "";
         try {
@@ -146,16 +158,13 @@ public class MaDou extends Spider {
             if (!t.isEmpty()) title = t;
             pic = meta(doc, "og:image");
         } catch (Exception ignored) {}
-        Vod vod = new Vod();
-        vod.setVodId(id);
-        vod.setVodName(clean(title));
-        vod.setVodPic(abs(pic));
-        vod.setVodPlayFrom("在线");
-        vod.setVodPlayUrl("播放$" + url);
-        return Result.string(vod);
+        Vod vod = Vod.create().id(id).name(clean(title)).pic(abs(pic))
+                .playFrom("在线").playUrl("播放$" + url);
+        return Response.create().vod(vod).string();
     }
 
-    protected String sniffPlay(String id) {
-        return Result.get().parse().url(abs(id)).header(headers()).string();
+    protected String sniffPlay(String id) throws Exception {
+        return Response.create().parse().url(abs(id))
+                .header(Map.of("User-Agent", UA, "Referer", host + "/")).string();
     }
 }
