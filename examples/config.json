@@ -1,5 +1,5 @@
 {
-  "spider": "../jar/custom_spider.jar",
+  "spider": "./jar/custom_spider.jar",
   "lives": [
     {
       "name": "电视直播",
