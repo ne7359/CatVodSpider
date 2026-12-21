@@ -15,3 +15,6 @@
 }
 -if class * { @com.google.gson.annotations.SerializedName <fields>; }
 -keepclassmembers,allowobfuscation,allowoptimization class <1> { <init>(); }
+
+# OkHttp (okio 由宿主 App 提供, 仓库 compileOnly 关了传递依赖)
+-dontwarn okio.**
