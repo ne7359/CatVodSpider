@@ -36,20 +36,6 @@ jobs:
         with:
           packages: 'platform-tools'
 
-      - name: Install Android platform (from app/build.gradle)
-        shell: pwsh
-        run: |
-          $gradle = Get-Content app/build.gradle -Raw
-          if ($gradle -notmatch 'compileSdk\s+(\d+)') { throw 'app/build.gradle 里找不到 compileSdk' }
-          $sdk = $Matches[1]
-          Write-Host "compileSdk = $sdk"
-          & "$env:ANDROID_HOME\cmdline-tools\latest\bin\sdkmanager.bat" "platforms;android-$sdk" "platform-tools"
-          if ($LASTEXITCODE -ne 0) { throw "sdkmanager 安装 platform 失败，exit=$LASTEXITCODE" }
-
-      - name: Build release APK
-        shell: cmd
-        run: .\gradlew.bat assembleRelease --no-daemon --stacktrace
-
       - name: Generate spider jar
         shell: cmd
         run: .\gradlew.bat spiderJar
