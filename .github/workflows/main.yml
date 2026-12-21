@@ -1,10 +1,30 @@
-# CatVodSpider-my（老版）自动打包 custom_spider.jar
-# 老仓库没有 gradle/libs.versions.toml，compileSdk 写在 app/build.gradle（34），
-# 打包命令也不是 spiderJar，而是 assembleRelease + jar/genJar.bat。
-name: Build Spider JAR (my)
+# CatVodSpider-my — 自动打包 custom_spider.jar 并提交回仓库
+#
+# 放置位置：ne7359/CatVodSpider-my 仓库的 .github/workflows/main.yml
+# （直接覆盖仓库现有的 main.yml，不要再新增第二个 workflow 文件）
+#
+# 触发方式：
+#   1. push 到 main 且改了爬虫源码 / 构建脚本 / jar 模板 / examples 配置
+#   2. 手动运行（Actions 页 → Build Spider JAR → Run workflow）
+#
+# 为什么用 windows-latest：
+#   本仓库是 FongMi 新版 API，根目录 build.gradle 的 spiderJar 校验任务
+#   写死了 powershell + jar/checkJar.ps1（Windows 反斜杠路径），
+#   Linux runner 上跑不了，所以必须用 Windows。
+#
+# 产物：
+#   - jar/custom_spider.jar 与 jar/custom_spider.jar.md5 自动提交回 main
+#     （提交信息带 [skip ci]，不会再次触发构建造成死循环；
+#      jar 没变化时不产生空提交）
+#   - Actions Artifact「custom_spider」：jar/ 与 examples/ 保持相对结构，
+#     examples/config.json 里的 ../jar/custom_spider.jar 相对路径不用改
+#
+# 本仓库是公开仓库，提交回仓库后订阅地址可直接用 raw：
+#   https://raw.githubusercontent.com/ne7359/CatVodSpider-my/main/examples/config.json
+#   （config.json 里的 spider 为相对路径 ../jar/custom_spider.jar，
+#     会自动指向同仓库 jar/ 目录）
 
-permissions:
-      contents: write
+name: Build Spider JAR
 
 on:
 #  push:
@@ -12,47 +32,132 @@ on:
 #    paths:
 #      - 'app/**'
 #      - 'jar/**'
+#      - 'examples/**'
+#      - 'gradle/**'
 #      - 'build.gradle'
 #      - 'settings.gradle'
 #      - 'gradle.properties'
-#      - '.github/workflows/my.yml'
+#      - 'gradlew'
+#      - 'gradlew.bat'
+#      - '.github/workflows/main.yml'
   workflow_dispatch:
+
+# 同一分支只保留最新一次构建
+concurrency:
+  group: spider-jar-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
 
 jobs:
   build:
+    name: Build custom_spider.jar
     runs-on: windows-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
 
-      - name: Generate spider jar
-        shell: cmd
-        run: .\gradlew.bat spiderJar
+      # 项目是 Java 21 语法（app/build.gradle compileOptions VERSION_21，
+      # AGP 9.2.1 / Gradle 9.6.1），必须显式装 JDK 21，
+      # 不能依赖 windows-latest 自带的默认 JDK
+      - name: Setup JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
 
-      - name: Verify jar and md5
+      # 只装 platform-tools：默认 packages 含已被 Google 下架的 'tools' 包，
+      # 会报 Failed to find package 'tools'（2026-12-20 实测踩过）
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+
+      # 按 gradle/libs.versions.toml 里的 compileSdk 动态装 platform，
+      # 上游升 compileSdk 时不用改这个 workflow
+      - name: Install Android platform (from gradle/libs.versions.toml)
         shell: pwsh
         run: |
-          if (-not (Test-Path jar/custom_spider.jar)) { throw 'jar/custom_spider.jar 不存在，genJar 失败' }
-          $md5 = (Get-FileHash jar/custom_spider.jar -Algorithm MD5).Hash.ToLower()
-          Set-Content -NoNewline jar/custom_spider.jar.md5 $md5
-          $size = (Get-Item jar/custom_spider.jar).Length
-          Write-Host "custom_spider.jar size=$size md5=$md5"
-          "### custom_spider.jar" >> $env:GITHUB_STEP_SUMMARY
-          "- size: $size bytes" >> $env:GITHUB_STEP_SUMMARY
-          "- md5: ``$md5``" >> $env:GITHUB_STEP_SUMMARY
+          $toml = Get-Content gradle/libs.versions.toml -Raw
+          if ($toml -notmatch 'compileSdk\s*=\s*"(\d+)"') { throw 'libs.versions.toml 里找不到 compileSdk' }
+          $sdk = $Matches[1]
+          Write-Host "compileSdk = $sdk"
+          $sdkmanager = Join-Path $env:ANDROID_SDK_ROOT 'cmdline-tools\latest\bin\sdkmanager.bat'
+          if (-not (Test-Path $sdkmanager)) { throw "找不到 sdkmanager: $sdkmanager" }
+          1..20 | ForEach-Object { 'y' } | & $sdkmanager --licenses | Out-Null
+          # API 37 起 platform 包名带小版本号（platforms;android-37.0），
+          # 没有 platforms;android-37 这个包；先试新名，失败再试旧名
+          & $sdkmanager "platforms;android-$sdk.0" 'platform-tools'
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "platforms;android-$sdk.0 不可用，改试 platforms;android-$sdk"
+            & $sdkmanager "platforms;android-$sdk" 'platform-tools'
+          }
+          if ($LASTEXITCODE -ne 0) { throw "sdkmanager 安装 platform 失败，exit=$LASTEXITCODE" }
+          # build-tools 对应版本若不存在不致命：AGP 构建时会自动下载缺失组件
+          & $sdkmanager "build-tools;$sdk.0.0"
+          if ($LASTEXITCODE -ne 0) { Write-Host "build-tools;$sdk.0.0 不可用，交给 AGP 自动下载" }
 
-      - name: Update spider jar      
-        uses: EndBug/add-and-commit@v9.1.3
-        with:
-          default_author: github_actions
-          message: 'update spider'
-          add: "['./jar/custom_spider.jar', './jar/custom_spider.jar.md5']"   
+      # assembleRelease(R8) → apktool 解包 → 只留 spider 包 → 重打包
+      # → checkJar.ps1 校验 → 生成 .md5，全部由 spiderJar 任务完成
+      - name: Build spider JAR
+        shell: pwsh
+        run: .\gradlew.bat spiderJar --no-daemon --stacktrace
+
+      - name: Verify outputs and stage dist/
+        shell: pwsh
+        run: |
+          $jar = 'jar/custom_spider.jar'
+          $md5File = 'jar/custom_spider.jar.md5'
+          foreach ($f in @($jar, $md5File)) {
+            if (-not (Test-Path $f)) { throw "缺少产物: $f" }
+          }
+          $actual = (Get-FileHash $jar -Algorithm MD5).Hash.ToLowerInvariant()
+          $expected = (Get-Content $md5File -Raw).Trim().ToLowerInvariant()
+          if ($actual -ne $expected) { throw "MD5 不一致: 实际 $actual / 文件 $expected" }
+          $size = (Get-Item $jar).Length
+
+          New-Item -ItemType Directory -Force dist/jar, dist/examples | Out-Null
+          Copy-Item $jar dist/jar/
+          Copy-Item $md5File dist/jar/
+          if (Test-Path examples/config.json) { Copy-Item examples/config.json dist/examples/ }
+
+          @(
+            '## custom_spider.jar 打包成功'
+            ''
+            "| 项目 | 值 |"
+            "| --- | --- |"
+            "| 大小 | $size 字节 |"
+            "| MD5 | ``$actual`` |"
+            "| 提交 | ``$env:GITHUB_SHA`` |"
+            ''
+            'jar 已自动提交回仓库（无变化时跳过）。订阅地址：'
+            'https://raw.githubusercontent.com/ne7359/CatVodSpider-my/main/examples/config.json'
+          ) | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+          Write-Host "OK $jar ($size bytes) md5=$actual"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: custom_spider
-          path: |
-            jar/custom_spider.jar
-            jar/custom_spider.jar.md5
-            json/**
+          path: dist/**
+          if-no-files-found: error
           retention-days: 30
+
+      # 把新 jar 提交回 main，这样公开仓库的 raw 订阅地址永远是最新 jar。
+      # [skip ci] 防止回写提交再次触发构建；jar 无变化时不产生空提交。
+      - name: Commit jar back to repo
+        if: github.ref == 'refs/heads/main'
+        shell: pwsh
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add jar/custom_spider.jar jar/custom_spider.jar.md5
+          if (git diff --cached --quiet) {
+            Write-Host 'jar 无变化，不提交'
+          } else {
+            git commit -m 'build: update custom_spider.jar [skip ci]'
+            git push
+          }
