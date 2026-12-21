@@ -1,0 +1,489 @@
+package com.github.catvod.spider;
+
+// 移植说明: 由老版 API (lushunming/AndroidCatVodSpider) 移植到新版 FongMi API, 逻辑保持不变。
+
+import android.content.Context;
+import com.github.catvod.bean.Class;
+import com.github.catvod.utils.Response;
+import com.github.catvod.bean.Vod;
+import com.github.catvod.crawler.SpiderDebug;
+import com.github.catvod.utils.Json;
+import com.google.gson.JsonElement;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+import org.jsoup.Jsoup;
+import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
+import org.jsoup.select.Elements;
+
+import java.net.URLEncoder;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Demo for self study
+ * <p>
+ * Source from Author: CatVod
+ */
+
+public class Ddrk extends Cloud {
+
+    // 老版 Util.patternQuark
+    private static final String PATTERN_QUARK = "(https:\\/\\/pan\\.quark\\.cn\\/s\\/[^\"]+)";
+    // 老版 Util.patternUC
+    private static final String PATTERN_UC = "(https:\\/\\/drive\\.uc\\.cn\\/s\\/[^\"]+)";
+
+    private static String siteUrl = "https://ddys.pro";
+
+
+
+    protected Pattern regexCategory = Pattern.compile("/category/(\\S+)/");
+    protected Pattern regexVid = Pattern.compile("https://ddys.pro/(\\S+)/");
+
+    protected Pattern regexPage = Pattern.compile("\\S+/page/(\\S+)\\S+");
+    protected Pattern m = Pattern.compile("\\S+(http\\S+g)");
+    protected Pattern mark = Pattern.compile("\\S+(.*)");
+
+    //   protected Pattern t = Pattern.compile("(\\S+)");
+
+    protected static HashMap<String, String> Headers() {
+        HashMap<String, String> headers = new HashMap<>();
+        headers.put("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.114 Safari/537.36");
+        headers.put("Referer", siteUrl);
+        return headers;
+    }
+
+    private static String doReplaceRegex(Pattern pattern, String src) {
+        if (pattern == null) return src;
+        try {
+            Matcher matcher = pattern.matcher(src);
+            if (matcher.find()) {
+                return matcher.group(1).trim();
+            }
+        } catch (Exception e) {
+            SpiderDebug.log(e);
+        }
+        return src;
+    }
+
+    @Override
+    public void init(Context context, String extend) throws Exception {
+        initCloud(context, extend);
+        // 站点跳转解析失败时保留默认站点，不影响本类初始化
+        String site = resolveSiteLink(extend, "a", "https");
+        if (site != null) siteUrl = site;
+        SpiderDebug.log("ddys =====>" + siteUrl); // js_debug.log
+    }
+
+    /**
+     * 爬虫headers
+     *
+     * @param url
+     * @return
+     */
+    protected HashMap<String, String> getHeaders(String url) {
+        HashMap<String, String> headers = new HashMap<>();
+        headers.put("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/102.0.5005.62 Safari/537.36");
+        headers.put("Referer", siteUrl);
+        return headers;
+    }
+
+    /**
+     * 获取分类数据 + 首页最近更新视频列表数据
+     *
+     * @param filter 是否开启筛选 关联的是 软件设置中 首页数据源里的筛选开关
+     * @return
+     */
+    @Override
+    public String homeContent(boolean filter) {
+
+        List<Vod> vods = new ArrayList<>();
+        String url = siteUrl + '/';
+        Document doc = Jsoup.parse(net.get(url, getHeaders(url)));
+        Elements elements = doc.select("li.menu-item a");
+        List<Class> classes = new ArrayList<>();
+
+        for (Element ele : elements) {
+            String name = ele.attr("title");
+            String id = ele.attr("href");
+            if (ele.attr("href").contains("category") || ele.attr("href").contains("tag")) {
+                classes.add(Class.create().id(id).name(name));
+            }
+        }
+
+
+        // 取首页推荐视频列表
+        Elements list = doc.select("div.post-box-container");
+
+        for (int i = 0; i < list.size(); i++) {
+            Element vod = list.get(i);
+            String title = vod.selectFirst(".post-box-title > a").text();
+            String id = vod.selectFirst(".post-box-title > a").attr("href");
+            String imageHtml = vod.selectFirst("div.post-box-image").attr("style");
+            String image = "";
+            String regex = "url\\((.*?)\\)";
+
+            Pattern pattern = Pattern.compile(regex);
+            Matcher matcher = pattern.matcher(imageHtml);
+            if (matcher.find()) {
+                image = matcher.group(1);
+            }
+            vods.add(Vod.create().id(id).name(title).pic(image));
+        }
+
+
+        return Response.create().classes(classes).vods(vods) /* 老版 filterConfig 从未赋值恒为 null, 不传 filters */.string();
+    }
+
+    /**
+     * 获取分类信息数据
+     *
+     * @param tid    分类id
+     * @param pg     页数
+     * @param filter 同homeContent方法中的filter
+     * @param extend 筛选参数{k:v, k1:v1}
+     * @return
+     */
+    @Override
+    public String categoryContent(String tid, String pg, boolean filter, HashMap<String, String> extend) {
+        String url = "";
+        try {
+            if (extend != null && extend.size() > 0) {
+                for (Iterator<String> it = extend.keySet().iterator(); it.hasNext(); ) {
+                    String key = it.next();
+                    String value = extend.get(key);
+                    if (value != null && value.length() != 0 && value != " ") {
+                        url = siteUrl + "/category/" + tid + "/" + value;
+                    } else {
+                        url = siteUrl + "/category/" + tid;
+                    }
+                }
+            } else {
+                url = tid;
+            }
+            if (pg.equals("1")) {
+                url = url + "/";
+            } else {
+                url = url + "/page/" + pg + "/";
+            }
+            //System.out.println(url);
+            String html = net.get(url, getHeaders(url));
+            Document doc = Jsoup.parse(html);
+            JSONObject result = new JSONObject();
+            int pageCount = 0;
+            int page = -1;
+
+            // 取页码相关信息
+            Elements pageInfo = doc.select("div.nav-links");
+            if (pageInfo.size() == 0) {
+                page = Integer.parseInt(pg);
+                pageCount = page;
+            } else {
+                for (int i = 0; i < pageInfo.size(); i++) {
+                    Element li = pageInfo.get(i);
+                    Element a = li.selectFirst("a");
+                    if (a == null) continue;
+                    String wy = doc.select("div.nav-links a").last().attr("href");
+                    String span = doc.select("span.current").text().trim();
+                    if (page == -1) {
+                        page = Integer.parseInt(span);
+                    } else {
+
+                        page = 0;
+                    }
+                    Matcher matcher = regexPage.matcher(wy);
+                    if (matcher.find()) {
+                        //System.out.println("尾页" + matcher.group(1));
+                        pageCount = Integer.parseInt(matcher.group(1));
+                    } else {
+                        pageCount = 0;
+                    }
+                    break;
+                }
+            }
+
+            JSONArray videos = new JSONArray();
+            if (!html.contains("没有找到您想要的结果哦")) {
+                // 取当前分类页的视频列表
+                Elements list = doc.select("div.post-box-container");
+                for (int i = 0; i < list.size(); i++) {
+                    Element vod = list.get(i);
+                    String a = vod.selectFirst(".post-box-title a").text();
+                    if (a.contains("(")) {
+                        String[] item = a.split("\\(");
+                        String title = item[0];
+                        String remark = item[1].replace(")", "");
+                        String cover = doReplaceRegex(m, vod.selectFirst(".post-box-image").attr("style"));
+
+                        String id = vod.selectFirst(".post-box-title a").attr("href");
+                        JSONObject v = new JSONObject();
+                        v.put("vod_id", id);
+                        v.put("vod_name", title);
+                        v.put("vod_pic", cover);
+                        v.put("vod_remarks", remark);
+                        videos.put(v);
+                    } else {
+                        String title = a;
+                        String cover = doReplaceRegex(m, vod.selectFirst(".post-box-image").attr("style"));
+                        String remark = doReplaceRegex(mark, vod.selectFirst(".post-box-title a").text());
+                        Matcher matcher = regexVid.matcher(vod.selectFirst(".post-box-title a").attr("href"));
+                        if (!matcher.find()) continue;
+                        String id = matcher.group(1);
+                        JSONObject v = new JSONObject();
+                        v.put("vod_id", id);
+                        v.put("vod_name", title);
+                        v.put("vod_pic", cover);
+                        v.put("vod_remarks", remark);
+                        videos.put(v);
+                    }
+                }
+            }
+            result.put("page", page);
+            result.put("pagecount", pageCount);
+            result.put("limit", 24);
+            result.put("total", pageCount <= 1 ? videos.length() : pageCount * 24);
+
+            result.put("list", videos);
+            return result.toString();
+        } catch (Exception e) {
+            SpiderDebug.log(e);
+        }
+        return "";
+    }
+
+    /**
+     * 视频详情信息
+     *
+     * @param ids 视频id
+     * @return
+     */
+    @Override
+    public String detailContent(List<String> ids) {
+        try {
+            // 视频详情url
+            String url = ids.get(0);
+            if (!url.startsWith("http")) {
+                url = siteUrl +"/"+ url + "/";
+            }
+            Document doc = Jsoup.parse(net.get(url, getHeaders(url)));
+            JSONObject result = new JSONObject();
+            JSONObject vodList = new JSONObject();
+
+            // 取基本数据
+            String cover = doc.select("div.post img").attr("src");
+            String ab = doc.select("h1.post-title").text();
+            if (ab.contains("(")) {
+                String[] b = ab.split("\\(");
+                String title = b[0];
+                String remark = b[1].replace("(", "");
+                vodList.put("vod_name", title);
+                vodList.put("vod_remarks", remark);
+            } else {
+                vodList.put("vod_name", ab);
+                String remark = doc.select("time").text().trim();
+                vodList.put("vod_remarks", "全");
+            }
+            String str2 = doc.select("div.abstract").text().replace(" ", "");
+            String replace = str2.replace("<br>", "");
+            String text = replace.replace("<p></p>", "");
+            Pattern categorys = Pattern.compile("类型:(.*)制");
+            String category = doReplaceRegex(categorys, text);
+            Pattern a = Pattern.compile("年份:(.*)简");
+            String year = doReplaceRegex(a, text);
+            Pattern b = Pattern.compile("地区:(.*)年份");
+            String area = doReplaceRegex(b, text);
+            Pattern c = Pattern.compile("演员:(.*)类");
+            String actor = doReplaceRegex(c, text);
+            Pattern d = Pattern.compile("导演:(.*)演");
+            String director = doReplaceRegex(d, text);
+            Pattern e = Pattern.compile("简介:(.*)");
+            String desc = doReplaceRegex(e, text);
+
+
+            vodList.put("vod_id", ids.get(0));
+            vodList.put("vod_pic", cover);
+            vodList.put("type_name", category);
+            vodList.put("vod_year", year);
+            vodList.put("vod_area", area);
+            vodList.put("vod_actor", actor);
+            vodList.put("vod_director", director);
+            vodList.put("vod_content", desc);
+            PlayBuilder builder = new PlayBuilder();
+            List<String> shareLinks = new ArrayList<>();
+            getVodDetail(doc, builder, "1");
+
+            //多季剧集处理
+            Elements sources = doc.select(".post-page-numbers");
+            if (!sources.isEmpty()) {
+                for (Element source : sources) {
+                    if (!source.select("a").isEmpty()) {
+
+                        String Purl = source.select("a").attr("href");
+                        Document docs = Jsoup.parse(net.get(Purl, getHeaders(Purl)));
+                        getVodDetail(docs, builder, source.text());
+                    }
+                }
+            }
+
+            Elements clouds = doc.select("p > a");
+            if (!clouds.isEmpty()) {
+                for (Element cloud : clouds) {
+                    String cloudUrl = cloud.attr("href");
+                    if (!findByRegex(PATTERN_QUARK, cloudUrl, 0).isBlank() || !findByRegex(PATTERN_UC, cloudUrl, 0).isBlank()) {
+                        shareLinks.add(cloudUrl);
+                    }
+
+                }
+            }
+
+            String quarkNames = "";
+            String quarkUrls = "";
+            if (!shareLinks.isEmpty()) {
+                quarkUrls = super.detailContentVodPlayUrl(shareLinks);
+                quarkNames = super.detailContentVodPlayFrom(shareLinks);
+
+            }
+
+            PlayBuilder.BuildResult buildResult = builder.build();
+            vodList.put("vod_play_from", buildResult.vodPlayFrom + "$$$" + quarkNames);
+            vodList.put("vod_play_url", buildResult.vodPlayUrl + "$$$" + quarkUrls);
+
+            JSONArray list = new JSONArray();
+            list.put(vodList);
+            result.put("list", list);
+            return result.toString();
+
+        } catch (Exception e) {
+            SpiderDebug.log(e);
+        }
+        return "";
+    }
+
+    private void getVodDetail(Document doc, PlayBuilder builder, String index) throws JSONException {
+        Elements allScript = doc.select(".wp-playlist-script");
+        String sourceName = "第" + index + "季";
+        for (Element element : allScript) {
+            String scContent = element.html().trim();
+            int start = scContent.indexOf('{');
+            int end = scContent.lastIndexOf('}') + 1;
+            String json = scContent.substring(start, end);
+            JSONObject UJson = new JSONObject(json);
+            JSONArray Track = UJson.getJSONArray("tracks");
+            List<PlayBuilder.PlayUrl> list = new ArrayList<>();
+            for (int k = 0; k < Track.length(); k++) {
+                JSONObject src = Track.getJSONObject(k);
+                String adk = src.getString("src0");
+                String vodName = src.getString("caption");
+                String pzm = getPlayUrl(adk);
+                PlayBuilder.PlayUrl playUrl = new PlayBuilder.PlayUrl();
+                playUrl.name = vodName;
+                playUrl.url = proxyUrl(java.util.Map.of("url", pzm)); // 老版 ProxyVideo.buildCommonProxyUrl(pzm, Util.webHeaders(siteUrl))
+                list.add(playUrl);
+            }
+            builder.append(sourceName, list);
+        }
+    }
+
+    public String getPlayUrl(String source) {
+        if (source.endsWith("m3u8")) {
+            return source;
+        } else if (source.startsWith("https")) {
+            return source;
+        } else {
+            return "https://v.ddys.pro" + source;
+        }
+    }
+
+    /**
+     * 获取视频播放信息
+     *
+     * @param flag     播放源
+     * @param id       视频id
+     * @param vipFlags 所有可能需要vip解析的源
+     * @return
+     */
+    @Override
+    public String playerContent(String flag, String id, List<String> vipFlags) throws Exception {
+        if (flag.contains("quark")||flag.contains("uc")) {
+            return super.playerContent(flag, id, vipFlags);
+        } else {
+            return Response.create().url(proxyUrl(java.util.Map.of("url", id))).string(); // 老版 ProxyVideo 通用代理
+        }
+    }
+
+    @Override
+    public String searchContent(String key, boolean quick) {
+
+        String url = siteUrl + "?s=" + URLEncoder.encode(key) + "&post_type=post";
+        Document doc = Jsoup.parse(net.get(url, getHeaders(url)));
+        List<Vod> vods = new ArrayList<>();
+        Elements elements = doc.select("h2.post-title > a");
+        for (int i = 0; i < elements.size(); i++) {
+            String id = elements.get(i).attr("href");
+            String name = elements.get(i).text();
+            vods.add(Vod.create().id(id).name(name).pic(""));
+        }
+        return Response.create().vods(vods).string();
+    }
+
+
+
+    // 老版 Vod.VodPlayBuilder 复刻 (新版 bean.Vod 无此内部类)
+    private static class PlayBuilder {
+        private final List<String> vodPlayFrom = new ArrayList<>();
+        private final List<String> vodPlayUrl = new ArrayList<>();
+
+        PlayBuilder append(String playFrom, List<PlayUrl> playUrl) {
+            vodPlayFrom.add(playFrom);
+            List<String> list = new ArrayList<>();
+            for (PlayUrl url : playUrl) list.add(url.name.replace("m3u8", "") + '$' + url.url);
+            vodPlayUrl.add(String.join("#", list));
+            return this;
+        }
+
+        BuildResult build() {
+            BuildResult result = new BuildResult();
+            result.vodPlayFrom = String.join("$$$", vodPlayFrom);
+            result.vodPlayUrl = String.join("$$$", vodPlayUrl);
+            return result;
+        }
+
+        static class BuildResult {
+            String vodPlayFrom;
+            String vodPlayUrl;
+        }
+
+        static class PlayUrl {
+            String name;
+            String url;
+        }
+    }
+
+    // 老版 Util.findByRegex 复刻
+    private static String findByRegex(String regex, String content, int group) {
+        Matcher matcher = Pattern.compile(regex).matcher(content);
+        return matcher.find() ? matcher.group(group) : "";
+    }
+
+    // 老版 ProxyVideo 通用代理的新版等价: 带 webHeaders 的 UA/Referer 转发播放地址
+    @Override
+    public Object[] proxy(java.util.Map<String, String> params) throws Exception {
+        String url = params.get("url");
+        if (url == null || url.isEmpty()) return null;
+        okhttp3.Request.Builder builder = new okhttp3.Request.Builder().url(url)
+                .header("User-Agent", com.github.catvod.utils.Util.CHROME)
+                .header("Referer", siteUrl)
+                .header("Accept", "*/*")
+                .header("Accept-Language", "zh-CN,zh;q=0.8,zh-TW;q=0.7,zh-HK;q=0.5,en-US;q=0.3,en;q=0.2");
+        okhttp3.Response response = new okhttp3.OkHttpClient().newCall(builder.build()).execute();
+        java.util.Map<String, String> respHeaders = new HashMap<>();
+        for (String key : response.headers().names()) respHeaders.put(key, response.headers().get(key));
+        return new Object[]{response.code(), response.header("Content-Type"),
+                response.body() == null ? null : response.body().byteStream(), respHeaders};
+    }
+}

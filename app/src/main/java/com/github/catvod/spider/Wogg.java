@@ -1,0 +1,160 @@
+package com.github.catvod.spider;
+
+// 移植说明: 由老版 API (lushunming/AndroidCatVodSpider) 移植到新版 FongMi API, 逻辑保持不变。
+
+import android.content.Context;
+
+import com.github.catvod.bean.Class;
+import com.github.catvod.utils.Response;
+import com.github.catvod.bean.Vod;
+import com.github.catvod.crawler.SpiderDebug;
+import com.github.catvod.utils.Json;
+import com.github.catvod.utils.Util;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+
+import org.jsoup.Jsoup;
+import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
+import org.jsoup.select.Elements;
+
+import java.net.URLEncoder;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * @author zhixc
+ */
+public class Wogg extends Cloud {
+
+    private String siteUrl = "https://wogg.xxooo.cf/";
+    private final Pattern regexCategory = Pattern.compile("/vodtype/(\\w+).html");
+    private final Pattern regexPageTotal = Pattern.compile("\\$\\(\"\\.mac_total\"\\)\\.text\\('(\\d+)'\\);");
+
+    private Map<String, String> getHeader() {
+        Map<String, String> header = new HashMap<>();
+        header.put("User-Agent", Util.CHROME);
+        return header;
+    }
+
+    @Override
+    public void init(Context context, String extend) throws Exception {
+        // 站点探测失败保留默认站点，网盘初始化失败也不影响本类初始化
+        String site = pickSite(extend, "电影");
+        if (site != null) siteUrl = site;
+        initCloud(context, extend);
+    }
+
+    @Override
+    public String homeContent(boolean filter) {
+        List<Class> classes = new ArrayList<>();
+        Document doc = Jsoup.parse(net.get(siteUrl, getHeader()));
+        Elements elements = doc.select(".nav-link");
+        for (Element e : elements) {
+            Matcher mather = regexCategory.matcher(e.attr("href"));
+            if (mather.find()) {
+                classes.add(Class.create().id(mather.group(1)).name(e.text().trim()));
+            }
+        }
+        return Response.create().classes(classes).vods(parseVodListFromDoc(doc)).string();
+    }
+
+    @Override
+    public String categoryContent(String tid, String pg, boolean filter, HashMap<String, String> extend) {
+        String[] urlParams = new String[]{tid, "", "", "", "", "", "", "", pg, "", "", ""};
+        if (extend != null && extend.size() > 0) {
+            for (String key : extend.keySet()) {
+                urlParams[Integer.parseInt(key)] = extend.get(key);
+            }
+        }
+        Document doc = Jsoup.parse(net.get(String.format("%s/index.php/vodshow/%s.html", siteUrl, String.join("-", urlParams)), getHeader()));
+        int page = Integer.parseInt(pg), limit = 72, total = 0;
+        Matcher matcher = regexPageTotal.matcher(doc.html());
+        if (matcher.find()) total = Integer.parseInt(matcher.group(1));
+        int count = total <= limit ? 1 : ((int) Math.ceil(total / (double) limit));
+        return Response.create().vods(parseVodListFromDoc(doc)).page(page, count, limit, total).string();
+    }
+
+    private List<Vod> parseVodListFromDoc(Document doc) {
+        List<Vod> list = new ArrayList<>();
+        Elements elements = doc.select(".module-item");
+        for (Element e : elements) {
+            String vodId = e.selectFirst(".video-name a").attr("href");
+            String vodPic = e.selectFirst(".module-item-pic > img").attr("data-src");
+            String vodName = e.selectFirst(".video-name").text();
+            String vodRemarks = e.selectFirst(".module-item-text").text();
+            list.add(Vod.create().id(vodId).name(vodName).pic(vodPic).remarks(vodRemarks));
+        }
+        return list;
+    }
+
+    @Override
+    public String detailContent(List<String> ids) throws Exception {
+        String vodId = ids.get(0);
+        Document doc = Jsoup.parse(net.get(siteUrl + vodId, getHeader()));
+
+        Vod item = Vod.create();
+        item.id(vodId);
+        item.name(doc.selectFirst(".video-info-header > .page-title").text());
+        item.pic(doc.selectFirst(".module-item-pic img").attr("data-src"));
+        item.area(doc.select(".video-info-header a.tag-link").last().text());
+        item.typeName(String.join(",", doc.select(".video-info-header div.tag-link a").eachText()));
+
+        List<String> shareLinks = doc.select(".module-row-text").eachAttr("data-clipboard-text");
+        for (int i = 0; i < shareLinks.size(); i++) {
+            shareLinks.set(i, shareLinks.get(i).trim());
+            //String detailContent = super.detailContent(List.of(shareLinks.get(i)));
+        }
+        item.playUrl(super.detailContentVodPlayUrl(shareLinks));
+        item.playFrom(super.detailContentVodPlayFrom(shareLinks));
+
+        Elements elements = doc.select(".video-info-item");
+        for (Element e : elements) {
+            String title = e.previousElementSibling().text();
+            if (title.contains("导演")) {
+                item.director(String.join(",", e.select("a").eachText()));
+            } else if (title.contains("主演")) {
+                item.actor(String.join(",", e.select("a").eachText()));
+            } else if (title.contains("年代")) {
+                item.year(e.selectFirst("a").text().trim());
+            } else if (title.contains("备注")) {
+                item.remarks(e.text().trim());
+            } else if (title.contains("剧情")) {
+                item.content(e.selectFirst(".sqjj_a").text().replace("[收起部分]", "").trim());
+            }
+        }
+
+        return Response.create().vod(item).string();
+    }
+
+    @Override
+    public String searchContent(String key, boolean quick) throws Exception {
+        return searchContent(key, "1");
+    }
+
+    @Override
+    public String searchContent(String key, boolean quick, String pg) throws Exception {
+        return searchContent(key, pg);
+    }
+
+
+    private String searchContent(String key, String pg) {
+        String searchURL = siteUrl + String.format("/index.php/vodsearch/%s----------%s---.html", URLEncoder.encode(key), pg);
+        String html = net.get(searchURL, getHeader());
+        Elements items = Jsoup.parse(html).select(".module-search-item");
+        List<Vod> list = new ArrayList<>();
+        for (Element item : items) {
+            String vodId = item.select(".video-serial").attr("href");
+            String name = item.select(".video-serial").attr("title");
+            String pic = item.select(".module-item-pic > img").attr("data-src");
+            String remark = item.select(".video-tag-icon").text();
+            list.add(Vod.create().id(vodId).name(name).pic(pic).remarks(remark));
+        }
+        return Response.create().vods(list).string();
+    }
+}
