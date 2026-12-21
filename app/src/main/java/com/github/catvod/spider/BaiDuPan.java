@@ -118,7 +118,7 @@ public class BaiDuPan extends Spider {
         if (url == null || url.isEmpty()) return new Object[0];
         Map<String, String> header = new Gson().fromJson(
                 params.getOrDefault("header", "{}"),
-                new TypeToken<Map<String, String>>() {}.getType());
+                TypeToken.getParameterized(Map.class, String.class, String.class).getType());
         Request.Builder builder = new Request.Builder().url(url);
         if (header != null && !header.isEmpty()) builder.headers(Headers.of(header));
         if (params.containsKey("range")) builder.header("Range", params.get("range"));

@@ -84,8 +84,7 @@ public class NG extends Spider {
         params.put("page", "1");
         params.put("id", classList.get(0).getTypeId());
         String string = get(COMMON_URL + FIND_VIDEO_VOD_LIST, params, getHeaders());
-        Type type = new TypeToken<Rst<It>>() {
-        }.getType();
+        Type type = TypeToken.getParameterized(Rst.class, It.class).getType();
         Rst<It> resp = parseSafe(string, type);
         List<Vod> vodList = new ArrayList<>();
         if (resp != null && resp.isSuccess()) {
@@ -108,8 +107,7 @@ public class NG extends Spider {
             params.put("page", pg);
             params.put("id", tid);
             String string = get(COMMON_URL + FIND_VIDEO_VOD_LIST, params, getHeaders());
-            Type type = new TypeToken<Rst<It>>() {
-            }.getType();
+            Type type = TypeToken.getParameterized(Rst.class, It.class).getType();
             Rst<It> resp = parseSafe(string, type);
             List<Vod> vodList = new ArrayList<>();
             if (resp != null && resp.isSuccess()) {
@@ -132,8 +130,7 @@ public class NG extends Spider {
         Map<String, String> map = new HashMap<>(getParams());
         map.put("id", ids.get(0));
         String string = get(COMMON_URL + VIDEO_DETAIL, map, getHeaders());
-        Type type = new TypeToken<Rst<Dt>>() {
-        }.getType();
+        Type type = TypeToken.getParameterized(Rst.class, Dt.class).getType();
         Rst<Dt> dt = parseSafe(string, type);
         if (!dt.isSuccess()) {
             SpiderDebug.log("ng detail err: " + dt.getMsg());
@@ -145,8 +142,7 @@ public class NG extends Spider {
     @Override
     public String playerContent(String flag, String id, List<String> vipFlags) {
         String string = net.get(id);
-        Type type = new TypeToken<Rst<PlayRst>>() {
-        }.getType();
+        Type type = TypeToken.getParameterized(Rst.class, PlayRst.class).getType();
         Rst<PlayRst> rst = parseSafe(string, type);
         if (!rst.isSuccess()) {
             SpiderDebug.log("play err: " + rst.getMsg());
@@ -172,8 +168,7 @@ public class NG extends Spider {
         Map<String, String> params = new HashMap<>(getParams());
         params.put("video_name", URLEncoder.encode(key, "UTF-8"));
         String string = get(COMMON_URL + SEARCH_SEARCH, params, getHeaders());
-        Type type = new TypeToken<Rst<List<SearchRst>>>() {
-        }.getType();
+        Type type = TypeToken.getParameterized(Rst.class, TypeToken.getParameterized(List.class, SearchRst.class).getType()).getType();
         Rst<List<SearchRst>> rst = parseSafe(string, type);
         if (!rst.isSuccess()) {
             SpiderDebug.log("ng search error: " + rst.getMsg());

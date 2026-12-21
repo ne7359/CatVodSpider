@@ -280,7 +280,7 @@ public class ChangZhang extends Spider {
         String headerJson = params.get("header");
         if (headerJson != null && !headerJson.isEmpty()) {
             Map<String, String> parsed = new Gson().fromJson(headerJson,
-                    new TypeToken<Map<String, String>>() {}.getType());
+                    TypeToken.getParameterized(Map.class, String.class, String.class).getType());
             if (parsed != null) headers.putAll(parsed);
         }
         if (params.containsKey("range")) headers.put("Range", params.get("range"));
