@@ -98,15 +98,6 @@
       "ext": {}
     },
     {
-      "key": "BiXin",
-      "name": "彼心|139Pan",
-      "type": 3,
-      "api": "csp_BiXin",
-      "searchable": 1,
-      "changeable": 1,
-      "ext": {}
-    },
-    {
       "key": "KuaKeBa",
       "name": "夸克吧",
       "type": 3,
@@ -275,14 +266,6 @@
       "name": "奇乐搜┃搜索",
       "type": 3,
       "api": "csp_QiLeSo",
-      "searchable": 1,
-      "timeout": 30
-    },
-    {
-      "key": "PanSearch",
-      "name": "盘搜┃搜索",
-      "type": 3,
-      "api": "csp_PanSearch",
       "searchable": 1,
       "timeout": 30
     },
