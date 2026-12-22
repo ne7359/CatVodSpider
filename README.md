@@ -1,4 +1,4 @@
-# CatVodSpider
+# CatVodSpider 只支持 新版 FongMi
 
 TV 的 Java、Python 與 QuickJS 爬蟲及範例，基於 [CatVod](https://github.com/CatVodTVOfficial/CatVodTVSpider)。
 
